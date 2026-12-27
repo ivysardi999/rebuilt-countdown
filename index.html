@@ -45,11 +45,13 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;justi
 .who{font-weight:700;font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:var(--ink);margin-top:-8px}
 /* Maker (shown when the link has no date) */
 .maker{width:min(420px,100%);display:flex;flex-direction:column;gap:16px;text-align:left}
-.maker h1{margin:0;font-size:22px;font-weight:800;text-align:center}
+.maker .mk-h{margin:0;font-size:22px;font-weight:800;text-align:center}
+.quad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.preview{font-weight:700;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--stone);margin-bottom:-14px}
 .maker p.sub{margin:-8px 0 4px;font-size:13px;color:var(--stone);text-align:center}
-.field{display:flex;flex-direction:column;gap:6px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field label{font-weight:700;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--stone)}
-.field input,.field select{font:inherit;font-size:16px;padding:11px 12px;border:1px solid #d9d7d2;border-radius:8px;background:#fff;color:var(--ink)}
+.field input,.field select{width:100%;min-width:0;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #d9d7d2;border-radius:8px;background:#fff;color:var(--ink)}
 .field input:focus,.field select:focus{outline:2px solid var(--red);outline-offset:1px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mode{display:flex;gap:8px}
@@ -71,6 +73,7 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;justi
   <h1 class="title"><span class="the">The</span> <span class="dl">Deadline</span></h1>
   <div class="rule" aria-hidden="true"></div>
   <div class="who" id="who" hidden></div>
+  <div class="preview" id="preview" hidden>Preview</div>
   <div class="clock" role="timer" aria-live="off">
     <div class="unit" id="d"><span class="num">167</span><span class="lbl">Days</span></div>
     <div class="unit" id="h"><span class="num">00</span><span class="lbl">Hours</span></div>
@@ -80,21 +83,32 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;justi
   <div class="status" id="status" hidden>Deadline hit</div>
   <div class="track" aria-hidden="true"><div class="fill" id="fill"></div></div>
   <form class="maker" id="maker" hidden>
-    <h1>Make a countdown</h1>
+    <h2 class="mk-h">Make a countdown</h2>
     <p class="sub">Set it, copy the link, paste it into any Notion page with /embed.</p>
     <div class="field"><label for="f-name">Client name (optional)</label><input id="f-name" type="text" placeholder="e.g. JJ" autocomplete="off"></div>
     <div class="mode" role="group" aria-label="How to set the deadline">
-      <button type="button" id="m-days" aria-pressed="true">Start + number of days</button>
-      <button type="button" id="m-date" aria-pressed="false">Pick the end date</button>
+      <button type="button" id="m-len" aria-pressed="true">Countdown length</button>
+      <button type="button" id="m-end" aria-pressed="false">Exact end date &amp; time</button>
     </div>
-    <div class="row" id="by-days">
-      <div class="field"><label for="f-start">Start date</label><input id="f-start" type="date"></div>
-      <div class="field"><label for="f-days">Days</label><input id="f-days" type="number" min="1" max="3650" value="84"></div>
+    <div id="by-len">
+      <div class="quad">
+        <div class="field"><label for="f-d">Days</label><input id="f-d" type="number" min="0" value="84" inputmode="numeric"></div>
+        <div class="field"><label for="f-h">Hours</label><input id="f-h" type="number" min="0" max="23" value="0" inputmode="numeric"></div>
+        <div class="field"><label for="f-mi">Minutes</label><input id="f-mi" type="number" min="0" max="59" value="0" inputmode="numeric"></div>
+        <div class="field"><label for="f-s">Seconds</label><input id="f-s" type="number" min="0" max="59" value="0" inputmode="numeric"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="f-sd">Starting</label><input id="f-sd" type="date"></div>
+        <div class="field"><label for="f-st">At</label><input id="f-st" type="time" step="1"></div>
+      </div>
     </div>
-    <div class="field" id="by-date" hidden><label for="f-end">Deadline</label><input id="f-end" type="date"></div>
+    <div class="row" id="by-end" hidden>
+      <div class="field"><label for="f-ed">End date</label><input id="f-ed" type="date"></div>
+      <div class="field"><label for="f-et">End time</label><input id="f-et" type="time" step="1" value="00:00:00"></div>
+    </div>
     <div class="field"><label for="f-tz">Time zone</label>
       <select id="f-tz">
-        <option value="AEST">Sydney / Melbourne (AEST)</option>
+        <option value="Australia/Sydney">Sydney / Melbourne</option>
         <option value="Australia/Brisbane">Brisbane</option>
         <option value="Australia/Adelaide">Adelaide</option>
         <option value="Australia/Perth">Perth</option>
@@ -112,81 +126,33 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;justi
 </main>
 <script>
 (function(){
-  // Works like the Deadline page: ?date=YYYY-MM-DD (the deadline) &tz=AEST (or any IANA zone) &days=167 (length, for the bar).
-  // With no link settings it counts down 167 days to midnight 13 June 2027, Sydney time.
+  // Link settings: ?date=YYYY-MM-DD&time=HH:MM:SS&tz=Australia/Sydney&days=84&name=JJ
+  // date+time = the deadline (time defaults to midnight). days = full length, for the progress bar.
   var q = new URLSearchParams(location.search);
-  var dateStr = q.get('date') || '';
-  var tzIn = (q.get('tz') || 'AEST').trim();
-  var TOTAL = parseInt(q.get('days') || '167', 10) || 167;
-  var aliases = {AEST:'Australia/Sydney', AEDT:'Australia/Sydney', SYDNEY:'Australia/Sydney', ACST:'Australia/Adelaide', AWST:'Australia/Perth', AEST_QLD:'Australia/Brisbane', NZST:'Pacific/Auckland', NZDT:'Pacific/Auckland', GMT:'Europe/London', BST:'Europe/London', UTC:'UTC'};
-  var tz = aliases[tzIn.toUpperCase()] || tzIn;
-  try { new Intl.DateTimeFormat('en', {timeZone: tz}); } catch (e) { tz = 'Australia/Sydney'; }
-
-  function offsetMs(ms, zone){
-    var p = {}; new Intl.DateTimeFormat('en-US', {timeZone: zone, hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'})
-      .formatToParts(new Date(ms)).forEach(function(x){ p[x.type] = x.value; });
-    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms;
+  var aliases = {AEST:'Australia/Sydney', AEDT:'Australia/Sydney', SYDNEY:'Australia/Sydney', ACST:'Australia/Adelaide', AWST:'Australia/Perth', NZST:'Pacific/Auckland', NZDT:'Pacific/Auckland', GMT:'Europe/London', BST:'Europe/London', UTC:'UTC'};
+  function zone(t){ t = (t || 'AEST').trim(); var z = aliases[t.toUpperCase()] || t; try { new Intl.DateTimeFormat('en', {timeZone: z}); return z; } catch (e) { return 'Australia/Sydney'; } }
+  function parts(ms, z){
+    var p = {}; new Intl.DateTimeFormat('en-US', {timeZone: z, hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'})
+      .formatToParts(new Date(ms)).forEach(function(x){ p[x.type] = x.value; }); return p;
   }
-  function midnightIn(str, zone){
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str); if (!m) return NaN;
-    var guess = Date.UTC(+m[1], +m[2] - 1, +m[3]);
-    var t = guess - offsetMs(guess, zone);
-    return guess - offsetMs(t, zone);
-  }
-
-  var END = midnightIn(dateStr, tz);
-  var d = document.querySelector('#d .num'), h = document.querySelector('#h .num'), m = document.querySelector('#m .num'), sEl = document.querySelector('#s .num');
-  var status = document.getElementById('status'), fill = document.getElementById('fill');
-  var nameQ = (q.get('name') || '').trim();
-  if (nameQ) { var who = document.getElementById('who'); who.textContent = nameQ; who.hidden = false; document.title = nameQ + ' · The Deadline'; }
-  if (!q.get('date')) { showMaker(); return; }
-  if (isNaN(END)) { status.hidden = false; status.textContent = 'That date is not valid'; return; }
-  var START = END - TOTAL * 86400000;
-
-  function showMaker(){
-    document.querySelector('.clock').hidden = true;
-    document.querySelector('.track').hidden = true;
-    var f = document.getElementById('maker'); f.hidden = false;
-    var $ = function(id){ return document.getElementById(id); };
-    var byDays = true;
-    function iso(dt){ return dt.getFullYear() + '-' + ('0'+(dt.getMonth()+1)).slice(-2) + '-' + ('0'+dt.getDate()).slice(-2); }
-    var today = new Date(); $('f-start').value = iso(today);
-    var e = new Date(today); e.setDate(e.getDate() + 84); $('f-end').value = iso(e);
-    var base = location.origin + location.pathname;
-    function build(){
-      var end, days;
-      if (byDays) {
-        var s = $('f-start').value, n = parseInt($('f-days').value, 10);
-        if (!s || !(n > 0)) { $('o-ends').textContent = 'Pick a start date and number of days'; $('o-link').textContent=''; return; }
-        var p = s.split('-'); var d = new Date(+p[0], +p[1]-1, +p[2]); d.setDate(d.getDate() + n); end = iso(d); days = n;
-      } else {
-        end = $('f-end').value; if (!end) { $('o-ends').textContent = 'Pick a deadline'; $('o-link').textContent=''; return; }
-        var p2 = end.split('-'); var de = new Date(+p2[0], +p2[1]-1, +p2[2]);
-        days = Math.max(1, Math.round((de - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000));
-      }
-      var params = new URLSearchParams({date: end, tz: $('f-tz').value, days: String(days)});
-      var nm = $('f-name').value.trim(); if (nm) params.set('name', nm);
-      var link = base + '?' + params.toString();
-      var p3 = end.split('-'); var ed = new Date(+p3[0], +p3[1]-1, +p3[2]);
-      $('o-ends').textContent = (nm ? nm + ': ' : '') + days + ' days, ends midnight ' + ed.toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'long', year:'numeric'});
-      $('o-link').textContent = link; $('b-open').href = link;
-    }
-    function setMode(d){ byDays = d; $('m-days').setAttribute('aria-pressed', d); $('m-date').setAttribute('aria-pressed', !d); $('by-days').hidden = !d; $('by-date').hidden = d; build(); }
-    $('m-days').onclick = function(){ setMode(true); }; $('m-date').onclick = function(){ setMode(false); };
-    ['f-name','f-start','f-days','f-end','f-tz'].forEach(function(id){ $(id).addEventListener('input', build); $(id).addEventListener('change', build); });
-    f.addEventListener('submit', function(ev){ ev.preventDefault(); });
-    $('b-copy').onclick = function(){
-      var t = $('o-link').textContent, b = this;
-      function done(){ b.textContent = 'Copied'; setTimeout(function(){ b.textContent = 'Copy link'; }, 1500); }
-      if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function(){ fallback(); }); else fallback();
-      function fallback(){ var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (x) {} ta.remove(); }
-    };
-    build();
+  function offsetMs(ms, z){ var p = parts(ms, z); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000; }
+  function instant(dateStr, timeStr, z){
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || ''); if (!m) return NaN;
+    var t = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeStr || '00:00:00') || [0,0,0,0];
+    var guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1] || 0, +t[2] || 0, +t[3] || 0);
+    var first = guess - offsetMs(guess, z);
+    return guess - offsetMs(first, z);
   }
   function pad(n){ return n < 10 ? '0' + n : '' + n; }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var d = document.querySelector('#d .num'), h = document.querySelector('#h .num'), m = document.querySelector('#m .num'), sEl = document.querySelector('#s .num');
+  var status = $('status'), fill = $('fill');
+  var END = NaN, START = NaN;
+
   function tick(){
-    var now = Date.now();
-    var left = Math.max(0, END - now);
+    if (isNaN(END)) return;
+    var now = Date.now(), left = Math.max(0, END - now);
     var secs = Math.floor(left / 1000), mins = Math.floor(secs / 60);
     d.textContent = Math.floor(mins / 1440);
     h.textContent = pad(Math.floor(mins % 1440 / 60));
@@ -195,7 +161,61 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;justi
     fill.style.width = (Math.min(1, Math.max(0, (now - START) / (END - START))) * 100).toFixed(2) + '%';
     status.hidden = left !== 0;
   }
-  tick(); setInterval(tick, 1000);
+  setInterval(tick, 1000);
+
+  var nameQ = (q.get('name') || '').trim();
+  if (nameQ) { $('who').textContent = nameQ; $('who').hidden = false; document.title = nameQ + ' \u00b7 The Deadline'; }
+
+  var dateQ = q.get('date') || '';
+  if (!dateQ) { showMaker(); return; }
+  var z = zone(q.get('tz'));
+  END = instant(dateQ, q.get('time'), z);
+  if (isNaN(END)) { status.hidden = false; status.textContent = 'That date is not valid'; document.querySelector('.clock').hidden = true; return; }
+  START = END - (parseFloat(q.get('days')) || 167) * 86400000;
+  tick();
+
+  function showMaker(){
+    $('maker').hidden = false; $('preview').hidden = false;
+    var lenMode = true, base = location.origin + location.pathname;
+    function isoParts(ms, zn){ var p = parts(ms, zn); return {date: p.year + '-' + p.month + '-' + p.day, time: p.hour + ':' + p.minute + ':' + p.second}; }
+    function fillNow(){ var n = isoParts(Date.now(), $('f-tz').value); $('f-sd').value = n.date; $('f-st').value = n.time; }
+    fillNow();
+    var e0 = isoParts(Date.now() + 84 * 86400000, $('f-tz').value); $('f-ed').value = e0.date;
+    function num(id){ var v = parseInt($(id).value, 10); return v > 0 ? v : 0; }
+    function build(){
+      var zn = $('f-tz').value, endMs, startMs;
+      if (lenMode) {
+        startMs = instant($('f-sd').value, $('f-st').value, zn);
+        var len = ((num('f-d') * 24 + num('f-h')) * 60 + num('f-mi')) * 60 + num('f-s');
+        if (isNaN(startMs) || len <= 0) { $('o-ends').textContent = 'Set a start and a length above zero'; $('o-link').textContent = ''; return; }
+        endMs = startMs + len * 1000;
+      } else {
+        endMs = instant($('f-ed').value, $('f-et').value, zn);
+        if (isNaN(endMs)) { $('o-ends').textContent = 'Pick an end date'; $('o-link').textContent = ''; return; }
+        startMs = Date.now();
+      }
+      var e = isoParts(endMs, zn);
+      var days = Math.max(0.0001, (endMs - startMs) / 86400000);
+      var params = new URLSearchParams({date: e.date, time: e.time, tz: zn, days: days.toFixed(4).replace(/\.?0+$/, '')});
+      var nm = $('f-name').value.trim(); if (nm) params.set('name', nm);
+      var link = base + '?' + params.toString();
+      var label = new Date(endMs).toLocaleString('en-AU', {timeZone: zn, weekday:'short', day:'numeric', month:'long', year:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit'});
+      $('o-ends').textContent = (nm ? nm + ': ' : '') + 'ends ' + label;
+      $('o-link').textContent = link; $('b-open').href = link;
+      END = endMs; START = startMs; tick();
+    }
+    function setMode(l){ lenMode = l; $('m-len').setAttribute('aria-pressed', l); $('m-end').setAttribute('aria-pressed', !l); $('by-len').hidden = !l; $('by-end').hidden = l; build(); }
+    $('m-len').onclick = function(){ setMode(true); }; $('m-end').onclick = function(){ setMode(false); };
+    ['f-name','f-d','f-h','f-mi','f-s','f-sd','f-st','f-ed','f-et','f-tz'].forEach(function(id){ $(id).addEventListener('input', build); $(id).addEventListener('change', build); });
+    $('maker').addEventListener('submit', function(ev){ ev.preventDefault(); });
+    $('b-copy').onclick = function(){
+      var t = $('o-link').textContent, b = this;
+      function done(){ b.textContent = 'Copied'; setTimeout(function(){ b.textContent = 'Copy link'; }, 1500); }
+      function fallback(){ var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (x) {} ta.remove(); }
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+    };
+    build();
+  }
 })();
 </script>
 </body>
