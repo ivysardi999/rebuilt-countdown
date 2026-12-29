@@ -1,20 +1,26 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>REBUILT Habit Tracker</title>
-<style>html,body{margin:0;height:100%;background:#191919;font-family:Arial,sans-serif;color:#f2f2f2}
-iframe{border:0;width:100%;height:100%;display:block}
+<style>html,body{margin:0;height:100%;background:#191919;font-family:Arial,sans-serif;color:#f2f2f2;overflow:hidden}
+#box{position:fixed;inset:0;overflow:hidden;background:#191919}
+iframe{border:0;position:absolute;display:block}
 .msg{padding:24px}</style></head>
 <body>
+<div id="box"></div>
 <script>
 (function(){
   var q=new URLSearchParams(location.search);
   var id=(q.get('id')||'').replace(/[^A-Za-z0-9_-]/g,'');
   if(!id){document.body.innerHTML='<div class="msg">Add ?id=YOUR_SHEET_ID to the link.</div>';return;}
   var gid=(q.get('gid')||'0').replace(/[^0-9]/g,'');
+  var crop=q.get('crop')!=='0';
+  var T=crop?24:0, L=crop?46:0, B=crop?50:0, R=crop?12:0;
   var f=document.createElement('iframe');
   f.src='https://docs.google.com/spreadsheets/d/'+id+'/edit?rm=minimal#gid='+gid;
   f.setAttribute('allow','clipboard-read; clipboard-write');
-  document.body.appendChild(f);
+  f.style.top=(-T)+'px'; f.style.left=(-L)+'px';
+  f.style.width='calc(100% + '+(L+R)+'px)'; f.style.height='calc(100% + '+(T+B)+'px)';
+  document.getElementById('box').appendChild(f);
 })();
 </script>
 </body></html>
